@@ -75,7 +75,7 @@ const TL = App.TL = {
       const track = h('div', { class: 'ltrack', style: `background:${gridBg}` });
       const A = S.act[L.id] || App.activity(L);
       for (const B of A.blocks) track.append(TL.block(L, A, B));
-      track.ondblclick = e => { if (e.target === track) { App.selectLane(L.id); App.Notes.openAt(L.id, TL.barAt(e.clientX)); } };
+      track.ondblclick = e => { if (e.target === track) { App.selectLane(L.id); const b = TL.barAt(e.clientX); App.setBig(true); App.Notes.openAt(L.id, b); } };
       row.append(track); box.append(row);
     }
     TL.renderHeads();
@@ -117,7 +117,7 @@ const TL = App.TL = {
     if (w > 26 && B.end < P.bars) d.append(h('span', { class: 'arrow out', style: `color:${L.color}`, title: outTitle, text: outA[0] }));
     d.title = `${L.name}: ${App.barsTxt(B.start, B.end)}. Click for details, double-click to edit the notes.`;
     d.onclick = e => { if (e.detail > 1) return; App.selectLane(L.id); App.Lib.lanePop(L, d, B); };
-    d.ondblclick = e => { App.selectLane(L.id); App.Notes.openAt(L.id, TL.barAt(e.clientX)); };
+    d.ondblclick = e => { App.selectLane(L.id); const b = TL.barAt(e.clientX); App.setBig(true); App.Notes.openAt(L.id, b); };
     return d;
   },
   drawSelection() {

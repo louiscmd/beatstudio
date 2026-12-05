@@ -95,7 +95,7 @@ const Lib = App.Lib = {
     if (S.tx && S.tx.claude) { run(); return lane; }
     App.edit('Add lane ' + lane.name, run).then(ok => {
       if (!ok) return; App.addChange({ by: 'you', lane: id, what: `Added a new lane: ${lane.name}`, from: 0, to: P.bars, why: lane.why, effect: 'Empty for now. Tap or draw its notes in Notes & keys.' });
-      App.selectLane(id); App.Notes.openAt(id, S.sel.range ? S.sel.range[0] : 0); App.toast(`${lane.name} added. Double-click in the roll or press Rec and tap.`);
+      App.selectLane(id); App.setBig(true); App.Notes.openAt(id, S.sel.range ? S.sel.range[0] : 0); App.toast(`${lane.name} added. Double-click in the roll or press Rec and tap.`);
     });
     return lane;
   },
@@ -135,7 +135,7 @@ const Lib = App.Lib = {
       h('div', { class: 'acts' },
         h('button', { class: 'ghost small toggle' + (S.solo[L.id] ? ' on' : ''), text: 'Solo', onclick: e => { App.setMuteSolo('solo', L.id); e.target.classList.toggle('on', !!S.solo[L.id]); } }),
         h('button', { class: 'ghost small toggle' + (S.mute[L.id] ? ' on' : ''), text: 'Mute', onclick: e => { App.setMuteSolo('mute', L.id); e.target.classList.toggle('on', !!S.mute[L.id]); } }),
-        h('button', { class: 'ghost small', text: 'Edit notes', onclick: () => { App.closePop(); App.Notes.openAt(L.id, block ? block.start : (S.sel.range ? S.sel.range[0] : 0)); } }),
+        h('button', { class: 'ghost small', text: 'Edit notes', onclick: () => { App.closePop(); App.setBig(true); App.Notes.openAt(L.id, block ? block.start : (S.sel.range ? S.sel.range[0] : 0)); } }),
         h('button', { class: 'ghost small', text: 'Replace sound', onclick: () => { App.closePop(); App.showTab('library'); const c = App.cat(L.inst).cat; Lib.cat = CATS.includes(c) ? c : 'All'; Lib.render(); } }),
         h('button', { class: 'ghost small', text: 'Ask Claude', onclick: () => { App.closePop(); App.Claude.prefill(`${L.name}${S.sel.range ? ' in ' + App.barsTxt(S.sel.range[0], S.sel.range[1]) : ''}: `); } }),
         h('button', { class: 'ghost small', style: 'color:#fca5a5', text: 'Remove lane', onclick: e => App.menu(e.target, [{ note: `Remove ${L.name} from the whole beat? Undo can bring it back.` }, { label: 'Remove ' + L.name, danger: true, fn: () => Lib.removeLane(L.id, 'you') }, { label: 'Keep it', fn: () => {} }]), 'data-menu': '1' })));

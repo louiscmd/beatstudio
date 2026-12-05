@@ -415,7 +415,10 @@ App.boot = async () => {
   ]);
   $('#orig').onended = () => { S.playing = false; App.updateTop(); };
   // dock tabs + resize
-  document.querySelectorAll('#dockTabs button').forEach(b => b.onclick = () => App.showTab(b.dataset.tab));
+  document.querySelectorAll('#dockTabs button[data-tab]').forEach(b => b.onclick = () => App.showTab(b.dataset.tab));
+  App.setBig = on => { $('#left').classList.toggle('notesbig', on); $('#dockBig').classList.toggle('on', on); $('#dockBig').textContent = on ? '⤡ Back to timeline' : '⤢ Big view'; try { localStorage.setItem('cbs-big', on ? '1' : ''); } catch (e) { /* */ } if (on) App.showTab('notes'); App.Notes.render(); if (!on) { App.TL.fit(); App.TL.render(); } };
+  $('#dockBig').onclick = () => App.setBig(!$('#left').classList.contains('notesbig'));
+  try { if (localStorage.getItem('cbs-big')) $('#left').classList.add('notesbig'), $('#dockBig').classList.add('on'), ($('#dockBig').textContent = '⤡ Back to timeline'); } catch (e) { /* */ }
   let drag = null; $('#dockHandle').onmousedown = e => { drag = { y: e.clientY, h: $('#dock').offsetHeight }; e.preventDefault(); };
   addEventListener('mousemove', e => { if (!drag) return; const h = Math.max(170, Math.min(innerHeight - 260, drag.h - (e.clientY - drag.y))); document.documentElement.style.setProperty('--dock-h', h + 'px'); App.Notes.resize(); });
   addEventListener('mouseup', () => { if (drag) { drag = null; App.Notes.resize(); } });
@@ -442,6 +445,6 @@ App.boot = async () => {
     S.booted = true;
   } catch (e) { console.error(e); App.loading('Something went wrong', 0, String(e && e.message || e)); }
 };
-App.showTab = t => { document.querySelectorAll('#dockTabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t)); document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x.id === 'tab-' + t)); S.tab = t; if (t === 'notes') App.Notes.resize(); };
+App.showTab = t => { document.querySelectorAll('#dockTabs button[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === t)); document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x.id === 'tab-' + t)); S.tab = t; if (t === 'notes') App.Notes.resize(); };
 S.tab = 'notes';
 })();

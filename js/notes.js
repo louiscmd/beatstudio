@@ -5,6 +5,8 @@ const LABW = 52, TOPH = 18;
 const QWERTY = ['a', 'w', 's', 'e', 'd', 'f', 't', 'g', 'y', 'h', 'u', 'j', 'k', 'o', 'l', 'p', ';', "'"];
 const SCALES = { minor: [0, 2, 3, 5, 7, 8, 10], dorian: [0, 2, 3, 5, 7, 9, 10], major: [0, 2, 4, 5, 7, 9, 11] };
 const DRUM_ORDER = ['kick', 'soft_kick', 'snare', 'clap', 'rim', 'hat', 'open_hat', 'shaker', 'conga', 'crash', 'impact', 'sub_boom', 'riser', 'crackle'];
+// standard tuning, high e on top like a tab
+const TUNING = [64, 59, 55, 50, 45, 40], STRING_NAMES = ['e', 'B', 'G', 'D', 'A', 'E'], FRETS = 15, INLAY = [3, 5, 7, 9, 15, 17], STRUM_GAP = 0.022;
 const isBlack = m => [1, 3, 6, 8, 10].includes(((m % 12) + 12) % 12);
 
 const N = App.Notes = {
@@ -82,7 +84,8 @@ const N = App.Notes = {
     const L = N.L(), W = N.cv.clientWidth, avail = N.el.roll.clientHeight, ton = L && App.laneTonal(L);
     let rows, lo = 0, hi = 0;
     if (ton) { [lo, hi] = N.pitchRange(L); rows = hi - lo + 1; } else rows = Math.max(1, L ? N.drumRows(L).length : 1);
-    const rh = Math.max(ton ? 13 : 16, (avail - TOPH) / rows), H = TOPH + rows * rh;
+    const big = document.getElementById('left').classList.contains('notesbig');
+    const rh = Math.min(38, Math.max(ton ? (big ? 22 : 17) : (big ? 30 : 22), (avail - TOPH) / rows)), H = TOPH + rows * rh;
     return { W, H, ton, lo, hi, rows, rh, x: t => LABW + (t - N.from) / (N.to - N.from) * (W - LABW - 4), t: x => N.from + (x - LABW) / (W - LABW - 4) * (N.to - N.from),
       y: r => TOPH + r * rh, rowOf: it => (ton ? hi - it.m : it.row), rowAt: y => Math.floor((y - TOPH) / rh) };
   },
@@ -168,7 +171,7 @@ const N = App.Notes = {
       g.fillStyle = L.color; N.rr(g, x, y, w, hh, Math.min(4, hh / 2)); g.fill();
       g.globalAlpha = 1;
       if (selc) { g.strokeStyle = '#ffffff'; g.lineWidth = 1.5; N.rr(g, x, y, w, hh, Math.min(4, hh / 2)); g.stroke(); }
-      if (G.ton && w > 22 && hh >= 9) { g.fillStyle = '#121016'; g.font = `600 ${Math.min(10.5, hh - 1)}px ui-monospace, Menlo, monospace`; g.textBaseline = 'middle'; g.fillText(App.noteName(it.m - (moving && dr.mode === 'move' ? -dr.dm : 0)), x + 4, y + hh / 2 + 0.5); }
+      if (G.ton && w > 22 && hh >= 9) { g.fillStyle = '#121016'; g.font = `600 ${Math.min(hh > 20 ? 12.5 : 11, hh - 2)}px ui-monospace, Menlo, monospace`; g.textBaseline = 'middle'; g.fillText(App.noteName(it.m - (moving && dr.mode === 'move' ? -dr.dm : 0)), x + 4, y + hh / 2 + 0.5); }
     }
     if (dr && dr.mode === 'band' && dr.moved) { g.strokeStyle = '#a78bfa'; g.fillStyle = 'rgba(167,139,250,.12)'; const x = Math.min(dr.x0, dr.x1), y = Math.min(dr.y0, dr.y1); g.fillRect(x, y, Math.abs(dr.x1 - dr.x0), Math.abs(dr.y1 - dr.y0)); g.strokeRect(x + 0.5, y + 0.5, Math.abs(dr.x1 - dr.x0), Math.abs(dr.y1 - dr.y0)); }
     header();
@@ -281,7 +284,8 @@ const N = App.Notes = {
       }
     })();
   },
-  template(L, t, inst) {
+  template(L, t, inst, chordFirst) {
+    if (chordFirst && L.events.some(e => e.a && e.a.notes)) return N.template(L, t, L.events.find(e => e.a && e.a.notes).i);
     let best = null, bd = 1e9;
     for (const e of L.events) { if (e.clip) continue; if (inst && e.i !== inst) continue; if (!inst && !App.tonal(e.i)) continue; const d = Math.abs(e.t - t); if (d < bd) { bd = d; best = e; } }
     return best;
@@ -294,11 +298,13 @@ const N = App.Notes = {
     const p = tp ? tp.p.filter(x => x[0] === 0).map(x => x.slice()) : [[0, 'M', 'B', 1]];
     return { id: App.newId(), t: +t.toFixed(5), i, a, p: p.length ? p : [[0, 'M', 'B', 1]] };
   },
-  add(t, m, inst) {
-    const L = N.L(); if (!L) return; const ev = N.newEvent(L, t, m, inst);
+  add(t, m, inst, chord) {
+    const L = N.L(); if (!L) return; let ev;
+    if (chord) { const ct = N.template(L, t, null, true); ev = N.newEvent(L, t, chord[0], ct ? ct.i : inst); if (ev.a.notes) ev.a.notes = chord.slice(); else ev = null; }
+    if (!ev) ev = N.newEvent(L, t, chord ? chord[0] : m, inst);
     App.edit('Add note', () => { App.w(L.id).events.push(ev); }).then(ok => {
       if (!ok) return; N.sel = new Set([ev.a.notes ? ev.id + '#0' : ev.id]); App.audition(L.id, [ev], t);
-      N.log(m != null ? `Added ${App.noteName(m)}` : `Added a ${App.instLabel(ev.i).toLowerCase()} hit`, t, t + 0.25); N.render();
+      N.log(chord ? `Added a chord ${chord.map(App.noteName).join(' ')}` : m != null ? `Added ${App.noteName(m)}` : `Added a ${App.instLabel(ev.i).toLowerCase()} hit`, t, t + 0.25); N.render();
     });
   },
   del() {
@@ -339,33 +345,102 @@ const N = App.Notes = {
     const box = N.el.keys; box.replaceChildren();
     const info = h('div', { class: 'tapinfo' });
     N.bigNote = h('div', { class: 'big', text: N.taps.length ? N.taps[N.taps.length - 1] : '' });
-    N.tapLine = h('div', { class: 'taps', text: N.taps.length ? 'Tapped: ' + N.taps.join(' ') : (ton ? 'Tap keys or use A W S E D F T G Y H U J K' : 'Tap the pads or keys 1-9') });
+    const hint = !ton ? 'Tap a pad (or keys 1-9) to hear each drum the way the beat plays it.' : N.sel.size === 1 ? 'One note is selected: tap a key or fret to change it to that note. Esc lets go.' : N.inputMode(L) === 'guitar' ? 'Tap a fret to pluck it. White dots are the shape you strum (Q). Rings mark the notes in these bars.' : 'Tap the keys or type A W S E D F T G Y H U J K (Z X change octave).';
+    N.tapLine = h('div', { class: 'taps', text: N.taps.length ? 'Tapped: ' + N.taps.join(' ') : hint, title: hint });
     const recBtn = h('button', { class: 'ghost small toggle' + (N.rec ? ' on' : ''), text: '● Rec', title: 'While the beat plays, taps are written into this lane at the playhead', onclick: () => { N.rec = !N.rec; recBtn.classList.toggle('on', N.rec); } });
-    info.append(N.bigNote, N.tapLine, h('div', { class: 'row' },
-      ton ? h('button', { class: 'icon tiny', text: 'oct −', onclick: () => { N.keyOct = Math.max(12, N.keyOct - 12); N.render(); } }) : null,
-      ton ? h('button', { class: 'icon tiny', text: 'oct +', onclick: () => { N.keyOct = Math.min(96, N.keyOct + 12); N.render(); } }) : null,
+    info.append(N.bigNote, N.tapLine, h('div', { class: 'row', style: 'display:flex;gap:6px;align-items:center;flex:none' },
+      ton && N.inputMode(L) === 'piano' ? h('button', { class: 'icon tiny', text: 'oct −', onclick: () => { N.keyOct = Math.max(12, N.keyOct - 12); N.render(); } }) : null,
+      ton && N.inputMode(L) === 'piano' ? h('button', { class: 'icon tiny', text: 'oct +', onclick: () => { N.keyOct = Math.min(96, N.keyOct + 12); N.render(); } }) : null,
       recBtn,
       h('button', { class: 'ghost small', text: 'Clear', onclick: () => { N.taps = []; N.bigNote.textContent = ''; N.tapLine.textContent = 'Tapped: -'; } }),
       h('button', { class: 'ghost small', text: 'Send to Claude', onclick: () => N.ask() })));
     let left;
-    if (ton) {
-      const kb = h('div', { class: 'kb' }); N.kb = kb; const lo = N.keyOct, hi = lo + 24 + 5, sc = N.scale();
+    const mode = ton ? N.inputMode(L) : null;
+    if (ton) info.prepend(h('div', { class: 'modesw', title: 'How to play this lane' }, ['piano', 'guitar'].map(md => h('button', { class: md === mode ? 'on' : '', text: md === 'piano' ? 'Piano' : 'Guitar', onclick: () => { N.modes[L.id] = md; N.render(); } }))));
+    if (mode === 'guitar') left = N.fretboard(L);
+    else if (ton) {
+      const kb = h('div', { class: 'kb' }); N.kb = kb; const lo = N.keyOct, hi = lo + (document.getElementById('left').classList.contains('notesbig') ? 36 : 29), sc = N.scale();
       const whites = []; for (let m = lo; m <= hi; m++) if (!isBlack(m)) whites.push(m);
       const ww = 100 / whites.length; N.keyEls = {};
       whites.forEach((m, i) => { const q = QWERTY[m - lo]; const k = h('div', { class: 'w' + (sc && sc.set.has(m % 12) ? ' inkey' : '') + (sc && m % 12 === sc.root ? ' root' : ''), style: `left:${i * ww}%;width:${ww}%`, 'data-m': m, text: App.noteName(m) }); if (q) k.prepend(h('span', { class: 'qk', text: q.toUpperCase() })); kb.append(k); N.keyEls[m] = k; });
       for (let m = lo; m <= hi; m++) if (isBlack(m)) { const i = whites.indexOf(m - 1); if (i < 0) continue; const q = QWERTY[m - lo]; const k = h('div', { class: 'b' + (sc && sc.set.has(m % 12) ? ' inkey' : ''), style: `left:${(i + 1) * ww - ww * 0.3}%;width:${ww * 0.6}%`, 'data-m': m, text: App.noteName(m) }); if (q) k.prepend(h('span', { class: 'qk', text: q.toUpperCase() })); kb.append(k); N.keyEls[m] = k; }
       kb.addEventListener('pointerdown', e => { const k = e.target.closest('[data-m]'); if (!k) return; e.preventDefault(); N.tap(+k.dataset.m); k.classList.add('down'); setTimeout(() => k.classList.remove('down'), 160); });
-      left = h('div', {}, kb, h('div', { class: 'nk-help', style: 'margin-top:4px', text: N.sel.size === 1 ? 'One note is selected: tap a key to change it to that note. Esc lets go.' : 'Tap the keys (or A W S E D F T G Y H U J K · Z X for octave) to try notes. The letters show which computer key plays it.' }));
+      left = kb;
     } else {
       const rows = N.drumRows(L), pads = h('div', { class: 'pads' }); N.padEls = {};
       rows.forEach((inst, i) => { const p = h('div', { class: 'pad', 'data-inst': inst }, h('span', { text: App.instLabel(inst) }), h('small', { text: 'key ' + (i + 1) })); p.addEventListener('pointerdown', e => { e.preventDefault(); N.tapDrum(inst); }); pads.append(p); N.padEls[inst] = p; });
-      left = h('div', {}, pads, h('div', { class: 'nk-help', style: 'margin-top:4px', text: 'Tap a pad (or keys 1-9) to hear each drum.' }));
+      left = pads;
     }
     box.append(left, info);
   },
-  tap(m) {
+  modes: {},
+  isGuitar(L) { const t = L.events.filter(e => App.tonal(e.i)); return t.length ? t.filter(e => D.CATALOG[e.i] && D.CATALOG[e.i].cat === 'Guitar').length > t.length / 2 : (D.CATALOG[L.inst] || {}).cat === 'Guitar'; },
+  inputMode(L) { return N.modes[L.id] || (N.isGuitar(L) ? 'guitar' : 'piano'); },
+  // a real guitar neck: 6 strings, 15 frets, note names on every fret, the beat's notes marked
+  fretboard(L) {
+    const sc = N.scale(), its = N.items(), used = new Set(its.map(it => it.m)), sel = new Set(N.selected().map(it => it.m));
+    if (!N.shape || N.shape.length !== 6) N.shape = [0, 0, 0, 0, 0, 0];
+    const fb = h('div', { class: 'fb', style: `--lc:${L.color};grid-template-columns:30px 0.75fr ${Array.from({ length: FRETS }, (_, i) => Math.pow(0.955, i).toFixed(3) + 'fr').join(' ')}` });
+    N.fbCells = {};
+    fb.append(h('div', { class: 'hd', text: '' }), h('div', { class: 'hd', text: 'open' }));
+    for (let f = 1; f <= FRETS; f++) fb.append(h('div', { class: 'hd' + (INLAY.includes(f) ? ' inlay' : '') + (f === 12 ? ' inlay inlay2' : ''), text: String(f) }));
+    for (let s = 0; s < 6; s++) {
+      const lab = h('button', { class: 'sl' + (N.shape[s] == null ? ' mute' : ''), text: STRING_NAMES[s], title: `${App.noteName(TUNING[s])} string. Click to leave it out of the strum.`, onclick: () => { N.shape[s] = N.shape[s] == null ? 0 : null; N.render(); } });
+      fb.append(lab);
+      for (let f = 0; f <= FRETS; f++) {
+        const m = TUNING[s] + f, pc = ((m % 12) + 12) % 12;
+        const c = h('div', { class: 'c' + (f === 0 ? ' open' : '') + (sc && sc.set.has(pc) ? ' inkey' : '') + (used.has(m) ? ' used' : '') + (sel.has(m) ? ' sel' : '') + (N.shape[s] === f ? ' fretted' : ''),
+          style: `--sw:${(0.8 + s * 0.35).toFixed(2)}px`, 'data-s': s, 'data-f': f, title: `${App.noteName(m)} · ${STRING_NAMES[s]} string fret ${f}` }, h('span', { text: App.noteName(m) }));
+        fb.append(c); N.fbCells[s + ':' + f] = c;
+      }
+    }
+    fb.addEventListener('pointerdown', e => {
+      const c = e.target.closest('.c'); if (!c) return; e.preventDefault();
+      const s = +c.dataset.s, f = +c.dataset.f; N.pluck(s, f);
+    });
+    const tools = h('div', { class: 'fbtools' },
+      h('button', { class: 'ghost small', text: 'Strum ↓', title: 'Strum the held shape from the low string up (Q)', onclick: () => N.strum(1) }),
+      h('button', { class: 'ghost small', text: 'Strum ↑', title: 'Strum from the high string down', onclick: () => N.strum(-1) }),
+      h('button', { class: 'ghost small', text: 'Open strings', onclick: () => { N.shape = [0, 0, 0, 0, 0, 0]; N.render(); } }),
+      sel.size ? h('button', { class: 'ghost small', text: 'Hold selected notes', title: 'Put the selected notes on the neck as a shape you can strum', onclick: () => { N.shapeFrom([...sel]); N.render(); } }) : null);
+    return h('div', {}, fb, tools);
+  },
+  pluck(s, f) {
+    const m = TUNING[s] + f; N.shape[s] = f;
+    for (const [k, el] of Object.entries(N.fbCells || {})) { const [ks, kf] = k.split(':').map(Number); if (ks === s) el.classList.toggle('fretted', kf === f); }
+    const el = N.fbCells && N.fbCells[s + ':' + f]; if (el) { el.classList.add('down'); setTimeout(() => el.classList.remove('down'), 180); }
+    const lab = el && el.parentNode && el.parentNode.querySelectorAll('.sl')[s]; if (lab) lab.classList.remove('mute');
+    N.tap(m, `${STRING_NAMES[s]} string fret ${f}`);
+  },
+  // place notes on the neck the way a guitarist would: each on its own string, in the tightest hand position
+  shapeFrom(ms) {
+    ms = [...new Set(ms)].sort((a, b) => a - b).slice(0, 6); let best = null;
+    const go = (i, used, frets) => {
+      if (i === ms.length) { const fr = frets.filter(f => f > 0), span = fr.length ? Math.max(...fr) - Math.min(...fr) : 0, low = fr.length ? Math.min(...fr) : 0, score = span * 10 + low;
+        if (span <= 4 && (!best || score < best.score)) best = { score, map: used.slice() }; return; }
+      for (let s = 5; s >= 0; s--) { if (used[s] != null) continue; const f = ms[i] - TUNING[s]; if (f < 0 || f > FRETS) continue; if (i && s >= used.lastS) continue;
+        used[s] = f; const prev = used.lastS; used.lastS = s; go(i + 1, used, frets.concat(f)); used.lastS = prev; used[s] = null; }
+    };
+    const u = [null, null, null, null, null, null]; u.lastS = 6; go(0, u, []);
+    N.shape = best ? best.map.slice(0, 6) : N.shape; if (!best) App.toast('Those notes do not fit one hand position');
+  },
+  strum(dir) {
+    const L = N.L(); if (!L) return; const strs = [5, 4, 3, 2, 1, 0].filter(s => N.shape[s] != null); if (!strs.length) return;
+    if (dir < 0) strs.reverse(); const ms = strs.map(s => TUNING[s] + N.shape[s]), bs = S.P.barSec;
+    const names = ms.map(App.noteName); N.taps.push('[' + names.join(' ') + ']'); if (N.taps.length > 16) N.taps.shift();
+    N.bigNote.textContent = names.join(' '); N.tapLine.textContent = 'Tapped: ' + N.taps.join(' ');
+    const ct = N.template(L, N.from, null, true), at = S.playing ? App.pos() : (ct ? ct.t : N.from);
+    let evs;
+    if (ct && ct.a.notes) { const a = structuredClone(ct.a); a.notes = ms; a.strum = STRUM_GAP; evs = [{ i: ct.i, a, fx: ct.fx, p: ct.p }]; }
+    else evs = ms.flatMap((m, k) => N.keyEvents(L, m).evs.map(e => Object.assign({}, e, { p: e.p.map(p => [p[0] + k * STRUM_GAP / bs, p[1], p[2], p[3]]) })));
+    App.audition(L.id, evs, at);
+    strs.forEach((s, k) => setTimeout(() => { const el = N.fbCells && N.fbCells[s + ':' + N.shape[s]]; if (el) { el.classList.add('down'); setTimeout(() => el.classList.remove('down'), 160); } }, k * STRUM_GAP * 1000));
+    if (N.rec && S.playing && !S.ab) { const t = Math.round(App.pos() / N.snap) * N.snap; if (ct && ct.a.notes) N.add(t, null, null, ms); else ms.forEach(m => N.add(t, m)); }
+  },
+  tap(m, where) {
     const L = N.L(); if (!L) return; const name = App.noteName(m);
-    N.taps.push(name); if (N.taps.length > 16) N.taps.shift(); N.bigNote.textContent = name; N.tapLine.textContent = 'Tapped: ' + N.taps.join(' ');
+    if (where) N.bigNote.textContent = name + ' · ' + where;
+    N.taps.push(name); if (N.taps.length > 16) N.taps.shift(); if (!where) N.bigNote.textContent = name; N.tapLine.textContent = 'Tapped: ' + N.taps.join(' ');
     const sel = N.selected();
     if (sel.length === 1 && sel[0].m != null && App.laneTonal(L)) { N.setPitch(sel[0], m); }
     const k = N.keyEvents(L, m); App.audition(L.id, k.evs, S.playing ? App.pos() : k.t);
@@ -385,6 +460,7 @@ const N = App.Notes = {
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { if (N.sel.size) { e.preventDefault(); N.nudgeSel((e.key === 'ArrowRight' ? 1 : -1) * N.snap); } return; }
     if (e.repeat) return;
     const ton = App.laneTonal(L), k = e.key.toLowerCase();
+    if (ton && k === 'q' && N.inputMode(L) === 'guitar') { N.strum(1); return; }
     if (ton) {
       if (k === 'z') { N.keyOct = Math.max(12, N.keyOct - 12); N.render(); return; } if (k === 'x') { N.keyOct = Math.min(96, N.keyOct + 12); N.render(); return; }
       const i = QWERTY.indexOf(k); if (i < 0) return; const m = N.keyOct + i; N.tap(m); const el = N.keyEls && N.keyEls[m]; if (el) el.classList.add('down'); N.down.add(m);
