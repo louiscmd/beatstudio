@@ -124,7 +124,7 @@ const Lib = App.Lib = {
       h('h3', {}, h('span', { class: 'ldot', style: `background:${L.color}` }), L.name, h('button', { class: 'x', text: '×', onclick: () => App.closePop() })),
       h('div', { class: 'sub', text: `${L.role} · ${insts.map(App.instLabel).join(' + ')}` }),
       h('div', { class: 'sect' }, h('div', { class: 'lbl', text: 'Sound' }),
-        h('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' }, insts.filter(i => i !== 'clip').map(i => h('button', { class: 'ghost small', text: '▶ ' + App.instLabel(i), onclick: () => { const e = L.events.find(x => x.i === i); App.preview(i, e && e.a, 1); } })))),
+        h('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' }, insts.filter(i => i !== 'clip').map(i => h('button', { class: 'ghost small', text: '▶ ' + App.instLabel(i), onclick: () => { const A = S.act[L.id], pk = A ? A.perBar.indexOf(Math.max(...A.perBar)) : 0; let e = null, bd = 1e9; for (const x of L.events) if (x.i === i && Math.abs(x.t - pk) < bd) { bd = Math.abs(x.t - pk); e = x; } e ? App.audition(L.id, [e], e.t) : App.preview(i, {}, 1); } })))),
       h('div', { class: 'sect' }, h('div', { class: 'lbl', text: 'Where it plays' }),
         pl.length ? pl.map(p => h('div', { class: 'place' + (block && block.start === p.start ? ' on' : '') }, h('span', { class: 'r', text: App.barsTxt(p.start, p.end) }), h('span', { text: p.secs.join(', ') }),
           h('span', { class: 'a', text: `${ARW[p.inArrow]}${p.inArrow === 'build' ? ' to bar ' + p.buildTo : ''} · ${p.end >= P.bars ? 'to the end' : ARW[p.outArrow]}` }))) : h('div', { class: 'a', text: 'Silent for now. Add notes in Notes & keys.' })),

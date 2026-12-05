@@ -217,14 +217,65 @@ class Engine {
     }
   }
   level() { if (!this.G || !this.G.an) return 0; const a = new Float32Array(this.G.an.fftSize); this.G.an.getFloatTimeDomainData(a); let m = 0; for (const v of a) m = Math.max(m, Math.abs(v)); return m; }
+  // ---- previews ----
+  pvBus() {
+    const ctx = this.ensureCtx();
+    if (!this.pv) { this.pv = ctx.createGain(); const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -3; lim.ratio.value = 12; this.pv.connect(lim); lim.connect(ctx.destination); this.voices = []; }
+    return this.pv;
+  }
+  // plays a rendered preview level-matched (peak about -6 dB) so every note is easy to hear; up to 6 at once
+  playBuf(b, gain = 1) {
+    const ctx = this.ensureCtx(), bus = this.pvBus();
+    if (b._pk == null) { let pk = 1e-6; for (let c = 0; c < b.numberOfChannels; c++) { const d = b.getChannelData(c); for (let i = 0; i < d.length; i += 2) { const v = Math.abs(d[i]); if (v > pk) pk = v; } } b._pk = pk; }
+    while (this.voices.length >= 6) { const v = this.voices.shift(); try { v.g.gain.setTargetAtTime(0, ctx.currentTime, 0.03); v.s.stop(ctx.currentTime + 0.2); } catch (e) { /* */ } }
+    const s = ctx.createBufferSource(); s.buffer = b; const g = ctx.createGain(); g.gain.value = gain * Math.min(40, 0.5 / b._pk); s.connect(g); g.connect(bus); s.start();
+    const v = { s, g }; this.voices.push(v); s.onended = () => { const k = this.voices.indexOf(v); if (k >= 0) this.voices.splice(k, 1); };
+  }
+  // the bare instrument, for browsing sounds that are not in a lane yet
   preview(inst, args, gain = 1) {
-    const ctx = this.ensureCtx(); const out = D.render(inst, args, null);
+    const out = D.render(inst, args, null);
     const b = new AudioBuffer({ length: out.L.length, numberOfChannels: 2, sampleRate: SRATE }); b.copyToChannel(out.L, 0); b.copyToChannel(out.R || out.L, 1);
-    if (!this.pv) { this.pv = ctx.createGain(); const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -3; lim.ratio.value = 12; this.pv.connect(lim); lim.connect(ctx.destination); }
-    let pk = 1e-6; for (const ch of [out.L, out.R || out.L]) for (let i = 0; i < ch.length; i++) { const v = Math.abs(ch[i]); if (v > pk) pk = v; }
-    if (this.lastPv) { try { this.lastPv.g.gain.setTargetAtTime(0, ctx.currentTime, 0.04); this.lastPv.s.stop(ctx.currentTime + 0.3); } catch (e) { /* */ } }
-    const s = ctx.createBufferSource(); s.buffer = b; const g = ctx.createGain(); g.gain.value = gain * Math.min(40, 0.5 / pk); s.connect(g); g.connect(this.pv); s.start();
-    this.lastPv = { s, g };
+    this.playBuf(b, gain);
+  }
+  // a note exactly as the beat plays it: through its lane's filters, amp, echo and reverb as they are at that bar, then the master
+  async audition(P, laneId, evs, atBar, gain = 1) {
+    const b = await this.auditionBuffer(P, laneId, evs, atBar); if (b) this.playBuf(b, gain);
+  }
+  async auditionBuffer(P, laneId, evs, atBar) {
+    const L = P.lanes.find(l => l.id === laneId); evs = (evs || []).filter(e => e && !e.clip); if (!L || !evs.length) return null;
+    if (!this.aud) { this.aud = new Map(); this.laneTok = new WeakMap(); this.tokN = 0; }
+    let tok = this.laneTok.get(L); if (!tok) { tok = ++this.tokN; this.laneTok.set(L, tok); }
+    const key = `${tok}|${P.barSec}|${Math.floor(Math.max(0, atBar))}|` + evs.map(e => this.key(e, 0) + JSON.stringify(e.p)).join('~');
+    let b = this.aud.get(key);
+    if (b) { this.aud.delete(key); this.aud.set(key, b); return b; }
+    if (!this.audPending) this.audPending = new Map();
+    if (this.audPending.has(key)) return this.audPending.get(key);
+    const job = this.renderAudition(P, L, evs, atBar).then(buf => { this.audPending.delete(key); this.aud.set(key, buf); while (this.aud.size > 40) this.aud.delete(this.aud.keys().next().value); return buf; },
+      err => { this.audPending.delete(key); throw err; });
+    this.audPending.set(key, job); return job;
+  }
+  async renderAudition(P, L, evs, atBar) {
+    const bs = P.barSec, bar = Math.max(0, Math.min(P.bars - 0.001, atBar)), fz = v => [[0, v], [1e6, v]];
+    // every automation frozen at this bar; a part that is switched off here keeps its usual level so the note can still be heard
+    const curves = {}; for (const [k, c] of Object.entries(P.curves || {})) curves[k] = fz(valueAt(c, bar));
+    const keepOn = names => { for (const k of names || []) if (P.curves[k] && curves[k][0][1] < 0.05) curves[k] = fz(Math.max(...P.curves[k].map(p => p[1])) || 1); };
+    keepOn(L.chain && L.chain.gainCurves); for (const r of P.reverbs || []) keepOn(r.gainCurves);
+    const lv0 = L.levels ? L.levels[Math.floor(bar)] : undefined, lv = lv0 != null && lv0 > 0.05 ? lv0 : 1;
+    const Lc = Object.assign({}, L, { levels: null, events: [] });
+    const P2 = Object.assign({}, P, { curves, lanes: [Lc], master: Object.assign({}, P.master, { fadeLen: 0 }) });
+    const items = []; let len = 0;
+    for (const e of evs) {
+      const a = Object.assign({}, e.a); if (typeof a.dur === 'number') a.dur = Math.min(a.dur, 1.6); if (typeof a.hold === 'number') a.hold = Math.min(a.hold, 1.1);
+      const e2 = { i: e.i, a, fx: e.fx, p: e.p.filter(p => p[0] * bs < 1.0) }, bf = this.buffers(e2, 0); if (!bf) continue;
+      for (const p of e2.p) { items.push({ ev: e2, p: [p[0], p[1], p[2], p[3] * lv], lane: Lc.id, variant: 0, time: p[0] * bs }); len = Math.max(len, p[0] * bs + bf.L.duration); }
+    }
+    if (!items.length) return null;
+    len = Math.min(len, 2.4) + 0.9;
+    const off = new OfflineAudioContext(2, Math.ceil(len * SRATE), SRATE), G = this.build(off, P2, 0, 0, { mute: {}, solo: {} });
+    for (const it of items) this.startPlay(off, G, it, it.time, 0);
+    const out = await off.startRendering(), n = out.length, f = Math.min(n, Math.floor(0.35 * SRATE));
+    for (let c = 0; c < 2; c++) { const d = out.getChannelData(c); for (let i = 0; i < f; i++) d[n - f + i] *= 1 - i / f; }
+    return out;
   }
   // offline render; sounds are created just ahead of the render position (like live playback) so the graph stays small
   async render(P, state, fromBar = 0, toBar = null, onProgress = null) {

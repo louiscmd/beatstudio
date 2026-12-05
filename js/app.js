@@ -205,6 +205,12 @@ App.setAB = on => {
   if (was) App.play(pos);
 };
 App.setMuteSolo = (kind, id) => { const m = S[kind]; m[id] = !m[id]; App.E.setLaneGain(S.P, App.audioState()); App.TL.renderHeads(); };
+// hear notes the way the beat plays them (lane's amp, filters, echo, reverb at that bar); falls back to the bare sound
+App.audition = (laneId, evs, atBar) => {
+  if (!S.P || !evs || !evs.length) return;
+  App.E.ensureCtx();
+  App.E.audition(S.P, laneId, evs, atBar ?? 0).catch(e => { console.warn(e); const e0 = evs[0]; App.preview(e0.i, e0.a, 1); });
+};
 App.preview = (inst, args, gain = 1) => {
   const a = Object.assign({}, D.CATALOG[inst]?.def || {}, args || {});
   if (a.dur != null) a.dur = Math.min(a.dur, 2.6); if (a.hold != null) a.hold = Math.min(a.hold, 1.6);

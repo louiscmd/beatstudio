@@ -115,7 +115,7 @@ const N = App.Notes = {
       h('button', { class: 'ghost small', text: '▶ Play these bars', onclick: () => { S.loop = false; App.updateTop(); App.play(N.from); } }),
       h('button', { class: 'ghost small', text: 'Delete', disabled: !nSel, title: 'Delete the selected notes (Delete key)', onclick: () => N.del() }),
       h('button', { class: 'ghost small', text: 'Ask Claude', title: 'Write to Claude about these notes', onclick: () => N.ask() }));
-    N.renderKeys(L, ton); N.resize();
+    N.renderKeys(L, ton); N.resize(); N.warm();
   },
   draw() {
     const L = N.L(), cv = N.cv, g = cv.getContext('2d'), dpr = devicePixelRatio || 1; if (!L) return;
@@ -226,7 +226,8 @@ const N = App.Notes = {
     const t = Math.max(0, Math.floor(G.t(x) / N.snap) * N.snap), r = G.rowAt(y);
     if (G.ton) N.add(t, G.hi - r); else { const inst = N.drumRows(L)[r]; if (inst) N.add(t, null, inst); }
   },
-  audition(it) { const e = it.e, a = Object.assign({}, e.a); if (it.k >= 0) a.notes = [it.m]; App.preview(e.i, a, 1); },
+  // every note you hear in this panel goes through its lane the way the beat plays it at that bar
+  audition(it) { const e = it.e, a = structuredClone(e.a); if (it.k >= 0) a.notes = [it.m]; App.audition(N.lane, [{ i: e.i, a, fx: e.fx, p: e.p }], S.playing ? App.pos() : it.t); },
   // ---------- edits ----------
   selected() { return (N._items || []).filter(it => N.sel.has(it.key)); },
   applyDrag(d) {
@@ -259,6 +260,27 @@ const N = App.Notes = {
     App.edit('Change note', () => { const e = App.w(L.id).events.find(x => x.id === it.e.id); if (e) N.shiftPitch(e, it.k, m - it.m); })
       .then(ok => { if (ok) { N.log(`Changed ${old} to ${App.noteName(m)}`, it.t, it.t + Math.max(0.25, it.len)); N.render(); } });
   },
+  // what one key plays: the lane's nearest note moved to that pitch, with the octave layers the beat stacks on it
+  keyEvents(L, m) {
+    const tp = N.template(L, N.from);
+    if (!tp) { const i = L.inst, a = Object.assign({}, D.CATALOG[i]?.def || {}); if (D.CATALOG[i]?.chord) a.notes = [m]; else a.m = m; return { evs: [{ i, a, p: [[0, 'M', 'B', 1]] }], t: N.from }; }
+    const p0 = App.pitches(tp)[0], dm = m - p0;
+    const layers = tp.a.notes ? [] : L.events.filter(e => e !== tp && !e.clip && App.tonal(e.i) && Math.abs(e.t - tp.t) < 0.01 && e.a.m != null && !e.a.notes && (((e.a.m - p0) % 12) + 12) % 12 === 0);
+    const mv = e => { const a = structuredClone(e.a); if (a.notes) a.notes = [m]; else { a.m += dm; if (a.from_m != null) a.from_m += dm; if (a.glide_from != null) a.glide_from += dm; } return { i: e.i, a, fx: e.fx, p: e.p }; };
+    return { evs: [tp, ...layers].map(mv), t: tp.t };
+  },
+  // render the keyboard's notes ahead of time so taps sound instantly
+  warm() {
+    const L = N.L(); if (!L || !App.laneTonal(L) || S.playing) return; const tok = N._warm = {}, lo = N.keyOct, hi = lo + 29;
+    (async () => {
+      await new Promise(r => setTimeout(r, 350));
+      for (let m = lo; m <= hi; m++) {
+        if (N._warm !== tok || S.playing || N.L() !== L) return; const k = N.keyEvents(L, m);
+        try { await App.E.auditionBuffer(S.P, L.id, k.evs, k.t); } catch (e) { return; }
+        await new Promise(r => setTimeout(r, 10));
+      }
+    })();
+  },
   template(L, t, inst) {
     let best = null, bd = 1e9;
     for (const e of L.events) { if (e.clip) continue; if (inst && e.i !== inst) continue; if (!inst && !App.tonal(e.i)) continue; const d = Math.abs(e.t - t); if (d < bd) { bd = d; best = e; } }
@@ -275,7 +297,7 @@ const N = App.Notes = {
   add(t, m, inst) {
     const L = N.L(); if (!L) return; const ev = N.newEvent(L, t, m, inst);
     App.edit('Add note', () => { App.w(L.id).events.push(ev); }).then(ok => {
-      if (!ok) return; N.sel = new Set([ev.a.notes ? ev.id + '#0' : ev.id]); App.preview(ev.i, ev.a, 1);
+      if (!ok) return; N.sel = new Set([ev.a.notes ? ev.id + '#0' : ev.id]); App.audition(L.id, [ev], t);
       N.log(m != null ? `Added ${App.noteName(m)}` : `Added a ${App.instLabel(ev.i).toLowerCase()} hit`, t, t + 0.25); N.render();
     });
   },
@@ -297,7 +319,7 @@ const N = App.Notes = {
     const L = N.L(), its = N.selected(); if (!L || !its.length || !App.laneTonal(L)) return;
     App.edit('Transpose notes', () => { const W = App.w(L.id), by = new Map(W.events.map(e => [e.id, e])); for (const it of its) { const e = by.get(it.e.id); if (e) N.shiftPitch(e, it.k, dm); } })
       .then(ok => { if (!ok) return; const ts = its.map(it => it.t); N.log(its.length === 1 ? `Moved ${App.noteName(its[0].m)} to ${App.noteName(its[0].m + dm)}` : `Moved ${its.length} notes ${Math.abs(dm)} ${dm > 0 ? 'up' : 'down'}`, Math.min(...ts), Math.max(...ts) + 0.25);
-        if (its.length === 1) { const it = its[0]; const a = Object.assign({}, it.e.a); App.preview(it.e.i, it.k >= 0 ? Object.assign(a, { notes: [it.m + dm] }) : Object.assign(a, { m: it.m + dm }), 1); } N.render(); });
+        if (its.length === 1) { const it = its[0], e = structuredClone(it.e); N.shiftPitch(e, it.k, dm); if (it.k >= 0) e.a.notes = [it.m + dm]; App.audition(L.id, [e], it.t); } N.render(); });
   },
   nudgeSel(dt) {
     const L = N.L(), its = N.selected(); if (!L || !its.length) return;
@@ -346,13 +368,11 @@ const N = App.Notes = {
     N.taps.push(name); if (N.taps.length > 16) N.taps.shift(); N.bigNote.textContent = name; N.tapLine.textContent = 'Tapped: ' + N.taps.join(' ');
     const sel = N.selected();
     if (sel.length === 1 && sel[0].m != null && App.laneTonal(L)) { N.setPitch(sel[0], m); }
-    const tp = N.template(L, N.from); let a = tp ? structuredClone(tp.a) : Object.assign({}, D.CATALOG[L.inst]?.def || {});
-    if (a.notes) a.notes = [m]; else a.m = m;
-    App.preview(tp ? tp.i : L.inst, a, 1);
+    const k = N.keyEvents(L, m); App.audition(L.id, k.evs, S.playing ? App.pos() : k.t);
     if (N.rec && S.playing && !S.ab) { const t = Math.round(App.pos() / N.snap) * N.snap; N.add(t, m); }
   },
   tapDrum(inst) {
-    const L = N.L(); const tp = N.template(L, N.from, inst); App.preview(inst, tp ? tp.a : {}, 1);
+    const L = N.L(); const tp = N.template(L, N.from, inst); if (tp) App.audition(L.id, [tp], S.playing ? App.pos() : tp.t); else App.preview(inst, {}, 1);
     const p = N.padEls && N.padEls[inst]; if (p) { p.classList.add('down'); setTimeout(() => p.classList.remove('down'), 140); }
     N.taps.push(App.instLabel(inst)); if (N.taps.length > 16) N.taps.shift(); N.bigNote.textContent = App.instLabel(inst); N.tapLine.textContent = 'Tapped: ' + N.taps.join(' ');
     if (N.rec && S.playing && !S.ab) { const t = Math.round(App.pos() / N.snap) * N.snap; N.add(t, null, inst); }
