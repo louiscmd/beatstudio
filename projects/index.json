@@ -1,0 +1,26 @@
+[
+ {
+  "id": "starlight",
+  "name": "Starlight",
+  "bpm": 124,
+  "key": "F minor (dorian)"
+ },
+ {
+  "id": "beat4",
+  "name": "Beat 4",
+  "bpm": 128,
+  "key": "C minor"
+ },
+ {
+  "id": "beat2",
+  "name": "Beat 2",
+  "bpm": 113,
+  "key": "F minor"
+ },
+ {
+  "id": "beat1",
+  "name": "Beat 1 (slow)",
+  "bpm": 124,
+  "key": "E minor"
+ }
+]

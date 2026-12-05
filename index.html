@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claude Beat Studio</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <header id="top">
+    <div class="brand"><span class="logo"></span><span>Beat Studio</span></div>
+    <div class="tb-group">
+      <select id="projSel" title="Project"></select>
+      <button class="ghost small" id="projMenuBtn" title="Project options">⋯</button>
+    </div>
+    <div class="tb-group meta">
+      <label class="field" title="Tempo. Changing it keeps every note on its beat.">BPM <input id="bpmIn" type="number" min="60" max="180" step="1"></label>
+      <span class="field" title="Key">Key <b id="keyOut">-</b></span>
+    </div>
+    <div class="tb-group transport">
+      <button class="icon" id="toStartBtn" title="Back to start">⏮</button>
+      <button class="icon play" id="playBtn" title="Play / pause (space)">▶</button>
+      <button class="icon" id="stopBtn" title="Stop">■</button>
+      <button class="icon toggle" id="loopBtn" title="Loop the selected section">⟲</button>
+      <div class="pos"><span id="posBar">1.1</span><span id="posTime">0:00</span></div>
+      <canvas id="meter" width="60" height="10" title="Output level"></canvas>
+    </div>
+    <div class="tb-group">
+      <button class="icon" id="undoBtn" title="Undo (Ctrl/Cmd+Z)">↶</button>
+      <button class="icon" id="redoBtn" title="Redo (Shift+Ctrl/Cmd+Z)">↷</button>
+      <span id="saveStatus" class="save">-</span>
+    </div>
+    <div class="tb-group right">
+      <button class="ghost toggle" id="abBtn" title="Switch playback to the original MP3 to compare">A/B original</button>
+      <button class="ghost" id="exportBtn">Export</button>
+      <button class="ghost small" id="claudeToggle" title="Show or hide the Claude panel">Claude</button>
+    </div>
+  </header>
+
+  <div id="work">
+    <section id="left">
+      <div id="tlPanel" class="panel">
+        <div id="tlScroll">
+          <div id="tlInner">
+            <div id="tlHead">
+              <div class="corner">
+                <div class="zoom"><button class="icon tiny" id="zoomOut" title="Zoom out">−</button><button class="icon tiny" id="zoomFit" title="Fit the whole beat">fit</button><button class="icon tiny" id="zoomIn" title="Zoom in">+</button></div>
+                <div class="hint" id="selHint">Whole beat</div>
+              </div>
+              <div id="secStrip"></div>
+              <div id="ruler"></div>
+            </div>
+            <div id="lanes"></div>
+            <div id="selOverlay"></div>
+            <div id="playhead"></div>
+          </div>
+        </div>
+      </div>
+      <div id="dockHandle" title="Drag to resize"></div>
+      <div id="dock" class="panel">
+        <nav id="dockTabs">
+          <button data-tab="notes" class="on">Notes &amp; keys</button>
+          <button data-tab="library">Instrument library</button>
+          <button data-tab="changes">Changes <span id="chCount" class="count"></span></button>
+        </nav>
+        <div id="tab-notes" class="tab on"></div>
+        <div id="tab-library" class="tab"></div>
+        <div id="tab-changes" class="tab"></div>
+      </div>
+    </section>
+    <aside id="claude" class="panel">
+      <div class="cl-head">
+        <div class="cl-title"><span class="spark"></span>Claude <span class="sub">producer</span></div>
+        <button class="ghost small" id="clNew" title="Start a fresh conversation for this beat">New chat</button>
+      </div>
+      <div id="clContext"></div>
+      <div id="clLog"></div>
+      <div id="clSuggest"></div>
+      <form id="clForm">
+        <textarea id="clInput" rows="3" placeholder="Tell Claude what to change. Select a section first to keep it there."></textarea>
+        <div class="cl-row">
+          <span id="clStatus"></span>
+          <button type="button" class="ghost small" id="clStop" hidden>Stop</button>
+          <button type="submit" class="primary" id="clSend">Send</button>
+        </div>
+      </form>
+    </aside>
+  </div>
+</div>
+
+<div id="loading"><div class="ld-box"><div class="ld-title" id="ldTitle">Loading</div><div class="ld-bar"><i id="ldFill"></i></div><div class="ld-sub" id="ldSub"></div></div></div>
+<div id="pop" hidden></div>
+<div id="menu" hidden></div>
+<div id="toast" hidden></div>
+<audio id="orig" preload="none"></audio>
+
+<script src="js/dsp.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/app.js"></script>
+<script src="js/timeline.js"></script>
+<script src="js/notes.js"></script>
+<script src="js/library.js"></script>
+<script src="js/claude.js"></script>
+<script src="js/store.js"></script>
+<script>App.boot();</script>
+</body>
+</html>
