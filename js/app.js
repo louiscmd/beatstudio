@@ -318,7 +318,7 @@ App.loadProject = async pid => {
   if (saved) {
     Object.assign(P, { lanes: saved.lanes, sections: saved.sections, bpm: saved.bpm, barSec: saved.barSec, nextId: saved.nextId || P.nextId });
     S.changes = saved.changes || [];
-  }
+  } else S.changes = (P.changes || []).map(c => Object.assign({}, c));
   App.E.from = 0;
   await App.E.loadClips(P, '');
   App.loading('Opening ' + P.name, 0.05, 'Building every sound from its notes');
