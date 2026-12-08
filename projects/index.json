@@ -22,5 +22,11 @@
   "name": "Beat 1 (slow)",
   "bpm": 124,
   "key": "E minor"
+ },
+ {
+  "id": "beat5",
+  "name": "Beat 5 (Slime style)",
+  "bpm": 119,
+  "key": "F minor"
  }
 ]

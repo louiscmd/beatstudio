@@ -114,7 +114,8 @@ class Engine {
         const fl = ch.flanger, d = ctx.createDelay(0.05), lfo = ctx.createOscillator(), dep = ctx.createGain(), wet = ctx.createGain(), mix = ctx.createGain();
         d.delayTime.value = fl.lo + (fl.hi - fl.lo) * 0.5; lfo.frequency.value = fl.rate; dep.gain.value = (fl.hi - fl.lo) * 0.5;
         lfo.connect(dep); dep.connect(d.delayTime); lfo.start(t0); G.lfos.push(lfo);
-        wet.gain.value = fl.mix; n.connect(mix); n.connect(d); d.connect(wet); wet.connect(mix); n = mix;
+        const dry = ctx.createGain(); dry.gain.value = fl.dry ?? 1;   // dry 0 + mix 1 = pure tape wobble
+        wet.gain.value = fl.mix; n.connect(dry); dry.connect(mix); n.connect(d); d.connect(wet); wet.connect(mix); n = mix;
       }
       for (const c of ch.gainCurves || []) { const g = ctx.createGain(); applyCurve(g.gain, P.curves[c], from, t0, bs); n.connect(g); n = g; }
       const lv = ctx.createGain(); this.applyLevels(lv.gain, L.levels, P, from, t0); n.connect(lv); n = lv;
